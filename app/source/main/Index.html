@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Blocky Story Studio</title>
+<style>
+:root{color-scheme:light;--bg:#f4f1ea;--card:#fff;--ink:#1d2333;--acc:#c2410c;--line:#d8d2c4;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141824;--card:#1f2536;--ink:#eef0f6;--acc:#fb923c;--line:#353d55}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141824;--card:#1f2536;--ink:#eef0f6;--acc:#fb923c;--line:#353d55}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:14px}h1{font-size:22px;margin:4px 0 10px}h2{font-size:16px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+select,textarea,input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+button{font:inherit;font-weight:600;padding:9px 14px;border:0;border-radius:8px;background:var(--acc);color:var(--bg);margin:0 6px 6px 0}
+button:disabled{opacity:.5}
+#stage{position:relative;max-width:330px;margin:0 auto 8px}canvas{display:block;width:100%;aspect-ratio:9/16;border-radius:10px}
+#sub{position:absolute;top:66%;left:4%;right:4%;color:#fde047;font-weight:900;font-size:28px;text-align:center;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000}
+p{margin:6px 0;white-space:pre-wrap}
+.note{font-size:13px;opacity:.85}
+</style></head><body><main>
+<h1>Blocky Story Studio</h1>
+<p class="note">Preview & script tool: uploaded photos are not converted into 3D models here, and final .mp4 export happens outside the browser.</p>
+<section><div id="stage"><canvas id="c" width="540" height="960"></canvas><div id="sub"></div></div>
+<button id="play">▶ Play with voices</button><button id="stop">Stop</button><label>Music volume<input id="vol" type="range" min="0" max="100" value="40"></label></section>
+
+<section><h2>New episode & video prompt</h2>
+<label for="idea">Short topic</label>
+<input id="idea" placeholder="Type your video prompt: a secret door at school">
+<label for="video-prompt">Paste full prompt to create videos</label>
+<textarea id="video-prompt" rows="4" placeholder="Paste your detailed video creation prompt here (camera style, characters, pacing, voiceover rules)..."></textarea>
+<button id="save-prompt">Save prompt</button><button id="copy-prompt">Copy prompt</button>
+<select id="len" aria-label="Video length"><option value="1">Short (about 1 min)</option><option value="3">Medium (about 3 min)</option><option value="6">Long (about 6 min)</option></select>
+<button id="make">🎬 Create video from prompt</button><button id="trend">Check current trends</button><p id="status" role="status"></p><p id="meta"></p></section>
+
+<section><h2>Character creator</h2><input id="cn" placeholder="Name"><input id="cl" placeholder="Personality and backstory"><label>Hair<select id="chs"><option>short</option><option>spiky</option><option>long</option><option>none</option></select></label><label>Headgear<select id="chat"><option>none</option><option>cap</option><option>hardhat</option><option>helmet</option><option>pirate</option></select></label><label>Outfit<select id="cout"><option>plain</option><option>vest</option><option>hoodie</option><option>armor</option><option>robot</option></select></label><label>Hair <input type="color" id="chair" value="#8b4513" style="width:60px;padding:0"></label> <label>Top <input type="color" id="cshirt" value="#f5a623" style="width:60px;padding:0"></label> <label>Pants <input type="color" id="cpants" value="#222222" style="width:60px;padding:0"></label> <label>Skin <input type="color" id="cskin" value="#f2c29b" style="width:60px;padding:0"></label> <p><button id="csave">Save and preview</button></p></section>
+
+<section><h2>Edit script</h2><p>One line per shot: name | words | place (street, park, room, night) | shot (wide, close, orbit) | mood (happy, sad, scared, angry, calm)</p>
+<textarea id="script" rows="10" aria-label="Script"></textarea><button id="apply">Apply edits</button><button id="copy-cap">Copy captions</button><button id="dl-txt">Download .txt</button><button id="dl-json">Download .json</button></section>
+
+<section><h2>Prompts for AI video tools</h2>
+<button id="prompts">Make shot prompts</button><textarea id="out" rows="6" readonly aria-label="Shot prompts"></textarea></section>
+
+<section><h2>Story memory</h2>
+<textarea id="bible" rows="12" aria-label="Story memory as JSON"></textarea>
+<button id="save">Save edits</button></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let S={bible:{series:"In the City I Live",videoPrompt:"",characters:[
+{name:"Mia",look:"curious girl, brave but impatient",shirt:"#e11d48",pants:"#1e3a8a",hair:"#5b3413",pitch:1.4,development:"New in the city, wants a friend"},
+{name:"Leo",look:"quiet boy who notices everything",shirt:"#16a34a",pants:"#374151",hair:"#111111",pitch:.8,development:"Shy, hiding that he knows the city's secrets"}],
+episodes:[],openThreads:[]},
+episode:{title:"The New Girl",description:"Mia arrives in the city. #shorts",lines:[
+{who:"Mia",text:"So this is the city where I live now.",place:"street"},
+{who:"Leo",text:"Don't walk past the blue door after dark.",place:"street"},
+{who:"Mia",text:"What blue door?",place:"street"},
+{who:"Leo",text:"The one that's right behind you.",place:"night"}]}};
+try{const v=JSON.parse(localStorage.getItem('studio'));if(v&&v.bible)S=v}catch(e){}
+const keep=()=>{try{localStorage.setItem('studio',JSON.stringify(S))}catch(e){}};
+const setErr=(prefix,e)=>$('status').textContent=`${prefix}: ${e&&e.message?e.message:String(e)}`;
+const parseJsonSafe=raw=>{
+  if(raw&&typeof raw==='object')return raw;
+  const clean=String(raw||'').replace(/```json\s*/gi,'').replace(/```\s*/g,'').trim();
+  const start=clean.indexOf('{'),end=clean.lastIndexOf('}');
+  if(start<0||end<start)throw new Error('Model did not return valid JSON.');
+  return JSON.parse(clean.slice(start,end+1));
+};
+const downloadFile=(name,content,type)=>{
+  const blob=new Blob([content],{type});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+const show=()=>{
+  $('bible').value=JSON.stringify(S.bible,null,1);
+  $('video-prompt').value=S.bible.videoPrompt||'';
+  $('meta').textContent=S.episode.title+"\n"+S.episode.description+(S.bible.trends?"\n\nTrend notes: "+S.bible.trends:'');
+  $('script').value=S.episode.lines.map(l=>[l.who,l.text,l.place||'street',l.shot||'wide',l.mood||'calm'].join(' | ')).join('\n');
+};
+$('save-prompt').onclick=()=>{S.bible.videoPrompt=$('video-prompt').value.trim();keep();$('status').textContent='Video prompt saved.'};
+$('copy-prompt').onclick=async()=>{try{await navigator.clipboard.writeText($('video-prompt').value);$('status').textContent='Video prompt copied.'}catch(e){setErr('Copy failed',e)}};
+
+let cur=0,talking=false,run=0;
+let ren,scene,cam,set,actors=[],key='';
+try{ren=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});ren.setSize(540,960,false);ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;
+scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(45,9/16,.1,100);
+scene.add(new THREE.HemisphereLight(0xffffff,0x444455,.75));const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(4,8,6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun)}catch(e){ren=null}
+function box(to,c,w,h,d,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.75}));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;to.add(m);return m}
+function shape(to,c,geo,x,y,z){const m=box(to,c,1,1,1,x,y,z);m.geometry=geo;return m}
+function limb(to,c,w,h,x,y){const j=new THREE.Group();j.position.set(x,y,0);box(j,c,w,h,w,0,-h/2,0);to.add(j);return j}
+function person(c){const o=new THREE.Group(),skin=c.skin||'#f2c29b',dark='#262a33';
+const legs=[-.24,.24].map(x=>limb(o,c.pants||'#333',.42,1,x,1));
+box(o,c.shirt||'#2563eb',1,1.1,.55,0,1.55,0);
+const arms=[-.66,.66].map(x=>limb(o,skin,.28,1,x,2.05));
+const head=new THREE.Group();head.position.y=2.55;o.add(head);
+shape(head,skin,new THREE.CylinderGeometry(.44,.44,.82,32),0,0,0);
+const hair=c.hair||'#222',hs=c.hairStyle||'short',hat=c.hat||'none',out=c.outfit||'plain';
+const cone=(col,r,h,x,y,z)=>shape(head,col,new THREE.ConeGeometry(r,h,12),x,y,z);
+if(hs!=='none')shape(head,hair,new THREE.CylinderGeometry(.4,.49,.22,24),0,.48,0);
+if(hs==='spiky')for(let i=-2;i<=2;i++)cone(hair,.16,.45,i*.17,.68,.08).rotation.z=-i*.3-.3;
+if(hs==='long')box(head,hair,.95,1,.25,0,-.05,-.38);
+if(hat==='cap'||hat==='hardhat'){const hc=hat==='cap'?'#1d4ed8':'#facc15';shape(head,hc,new THREE.SphereGeometry(.52,24,12,0,Math.PI*2,0,Math.PI/2),0,.36,0);box(head,hc,.6,.07,.4,0,.4,.5)}
+if(hat==='helmet'){shape(head,'#b91c1c',new THREE.SphereGeometry(.55,24,12,0,Math.PI*2,0,Math.PI/2),0,.3,0);cone('#fbbf24',.12,.5,0,1,0)}
+if(hat==='pirate'){box(head,'#3f1d1d',1.25,.12,.8,0,.5,0);box(head,'#3f1d1d',.7,.35,.55,0,.7,0)}
+if(out==='vest'){[-.3,.3].forEach(x=>box(o,dark,.34,1,.12,x,1.57,.32));shape(o,dark,new THREE.TorusGeometry(.38,.11,10,24),0,2.12,0).rotation.x=Math.PI/2}
+if(out==='hoodie'){shape(o,c.shirt||'#555',new THREE.SphereGeometry(.34,16,12),0,2.05,-.32);[-.1,.1].forEach(x=>box(o,'#ffffff',.04,.4,.04,x,1.8,.35))}
+if(out==='armor'){box(o,'#d4a017',.85,.65,.2,0,1.75,.28);[-.62,.62].forEach(x=>shape(o,'#d4a017',new THREE.SphereGeometry(.28,16,12),x,2.1,0))}
+if(out==='robot'){box(o,'#9ca3af',1.05,1.1,.75,0,1.55,0);box(o,'#22d3ee',.4,.25,.05,0,1.75,.4);box(head,'#9ca3af',.06,.4,.06,0,.75,0)}
+legs.forEach(l=>box(l,dark,.48,.24,.62,0,-.98,.08));arms.forEach(a=>shape(a,out==='plain'?skin:dark,new THREE.SphereGeometry(.17,12,8),0,-1,0));
+[-.18,.18].forEach(x=>shape(head,'#111111',new THREE.SphereGeometry(.065,12,8),x,.08,.45));
+const eyes=head.children.slice(-2);
+const brows=[-.18,.18].map(x=>box(head,'#111111',.2,.04,.05,x,.22,.45));
+const mouth=box(head,'#7f1d1d',.24,.05,.05,0,-.2,.45);return{o,legs,arms,head,mouth,brows,eyes}}
+function tex(base,draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle=base;x.fillRect(0,0,128,128);draw(x);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const speckle=col=>x=>{for(let i=0;i<700;i++){x.fillStyle=col[i%col.length];x.fillRect((i*47)%128,(i*89+i*i)%128,3,3)}};
+const planks=x=>{x.fillStyle='#6b4423';for(let i=0;i<8;i++){x.fillRect(0,i*16,128,2);x.fillRect((i*53)%128,i*16,2,16)}};
+function skin(m,t){m.material.map=t;m.material.color.set('#ffffff');return m}
+function ball(c,r,x,y,z){return shape(set,c,new THREE.SphereGeometry(r,14,10),x,y,z)}
+function cyl(c,r,h,x,y,z){return shape(set,c,new THREE.CylinderGeometry(r*.75,r,h,12),x,y,z)}
+function sky(top,low){const c=document.createElement('canvas');c.width=2;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,top);g.addColorStop(.75,low);x.fillStyle=g;x.fillRect(0,0,2,256);scene.background=new THREE.CanvasTexture(c);scene.fog=new THREE.Fog(low,13,32)}
+function scenery(p,night){
+const ground=(base,t)=>skin(box(set,base,30,.2,30,0,-.1,0),t);
+if(p==='town'||p==='village'){const town=p==='town';sky(night?'#1b1440':'#4aa3e8',night?'#4a3a7a':'#f6e7d0');
+ground('#cbb89d',tex(town?'#cbb89d':'#d9b56c',town?x=>{x.strokeStyle='#9d8a70';x.lineWidth=3;for(let i=0;i<16;i++)x.strokeRect((i%4)*32+(i>>2)%2*12,(i>>2)*32,30,30)}:speckle(['#b8924c','#ebcf8e']),12,12));
+const cone=(c,r,h,x,y,z,n)=>shape(set,c,new THREE.ConeGeometry(r,h,n||12),x,y,z);
+[-3.6,-2.5,2.5,3.6].forEach((x,i)=>{const z=-4.5-(i%3),h=2+i%2;if(town){cyl('#f1e6d2',.55,h,x,h/2,z);cone(['#7c3aed','#2563eb','#0d9488','#dc2626'][i],.7,1.4,x,h+.7,z)}else{box(set,'#b7854a',1.2,1.4,1.2,x,.7,z);cone('#d9a93f',1.15,1.1,x,1.95,z,4).rotation.y=Math.PI/4}box(set,'#5b3a1e',.35,.7,.1,x,.35,z+.65)});
+if(town){cyl('#6b4423',.8,4,0,2,-8);[[0,5.4,2],[-1.6,4.7,1.3],[1.6,4.7,1.3],[0,6.6,1.4]].forEach(([x,y,r])=>ball('#4d9a3f',r,x,y,-8));
+for(let i=0;i<14;i++)box(set,['#dc2626','#eab308','#2563eb','#16a34a'][i%4],.28,.34,.04,i*.5-3.25,4.1+Math.abs(i-6.5)*.07,-3.5)}
+for(let i=0;i<22;i++){const x=(i%2?1:-1)*(1.3+(i*7%11)*.22),z=-2.2-(i*5%9)*.3;box(set,['#ef4444','#3b82f6','#22c55e','#f59e0b','#a855f7'][i%5],.34,.5,.25,x,.45,z);ball('#f2c29b',.17,x,.87,z)}}
+else if(p==='room'){sky('#d9b48f','#e8c9a0');ground('#a16207',tex('#a9713f',planks,8,8));
+box(set,'#c7d2c0',14,8,.3,0,4,-4.6);box(set,'#f8fafc',14,.3,.1,0,.15,-4.4);
+box(set,'#f8fafc',2.1,1.9,.1,-1.2,3.5,-4.4);box(set,'#8ecdf5',1.9,1.7,.1,-1.2,3.5,-4.35);box(set,'#f8fafc',.08,1.7,.05,-1.2,3.5,-4.28);
+[-2.4,0].forEach(x=>box(set,'#b91c1c',.4,2.3,.2,x,3.4,-4.25));
+box(set,'#7c4a21',1.6,2.6,.7,1.7,1.3,-4);for(let i=0;i<12;i++)box(set,['#dc2626','#2563eb','#16a34a','#eab308'][i%4],.2,.55,.3,1.15+(i%4)*.35,.55+Math.floor(i/4)*.75,-3.6);
+box(set,'#1d4ed8',3.6,.04,2.4,0,.03,-.5);cyl('#c2410c',.3,.5,-2.2,.25,-3.3);ball('#15803d',.45,-2.2,.9,-3.3)}
+else if(p==='park'){sky('#3b9be8','#d6efff');ground('#65a30d',tex('#5c9e31',speckle(['#4d8a28','#74b83f']),10,10));
+skin(box(set,'#c9a97a',2.6,.02,30,0,.02,-1),tex('#c2a476',speckle(['#a98c60','#d8bd90']),1,12));
+for(let i=-3;i<=3;i++){if(!i)continue;const x=i*1.5,z=-4-Math.abs(i%2)*2.5;cyl('#6b4423',.24,2.2,x,1.1,z);ball('#2f855a',1,x,2.8,z);ball('#38a169',.7,x+.6,2.4,z+.3);ball('#276749',.7,x-.5,3.3,z)}
+for(let i=0;i<24;i++){const x=(i%2?1:-1)*(1.7+(i*7%10)*.25);ball(['#f43f5e','#facc15','#ffffff'][i%3],.08,x,.12,2-(i*11%14)*.5)}
+box(set,'#8b5a2b',1.6,.12,.5,-1.8,.6,-2.6);box(set,'#8b5a2b',1.6,.5,.1,-1.8,1,-2.85)}
+else{sky(night?'#050a1f':'#4aa3e8',night?'#27366b':'#dbeefb');
+ground('#4b5563',tex('#4b5058',speckle(['#3d424a','#5a606a']),12,12));
+skin(box(set,'#9ca3af',30,.12,3.4,0,.05,-3.6),tex('#a5abb3',x=>{x.fillStyle='#7c828b';x.fillRect(0,0,128,3);x.fillRect(0,0,3,128)},24,3));
+for(let i=-8;i<=8;i++)box(set,'#f8fafc',.7,.02,.12,i*1.4,.02,2.4);
+for(let i=-4;i<=4;i++){const h=3+(i*i*7)%5,x=i*2.1;
+const face=tex(['#b45f4d','#c9b08a','#6b7f99','#8a6f9e'][Math.abs(i)%4],c=>{for(let r=0;r<4;r++)for(let k=0;k<3;k++){c.fillStyle='#e5e7eb';c.fillRect(10+k*40,8+r*31,28,22);c.fillStyle=night&&(r+k+i)%3?'#fde68a':'#38516e';c.fillRect(13+k*40,11+r*31,22,16)}},1,Math.max(1,Math.round(h/3)));
+skin(box(set,'#888888',1.9,h,1.5,x,h/2,-6.6),face);box(set,'#374151',2,.2,1.6,x,h+.1,-6.6)}
+[-2,2].forEach(x=>{cyl('#1f2937',.09,3.2,x,1.6,-2.4);ball(night?'#fff3b0':'#e5e7eb',.2,x,3.3,-2.4);if(night){const l=new THREE.PointLight('#ffd97a',.8,7);l.position.set(x,3.1,-2);set.add(l)}})}
+if(p!=='room'){if(night){ball('#f8fafc',.5,1.6,6,-9).material.emissive.set('#ddddcc');for(let i=0;i<50;i++)ball('#ffffff',.03,(i*37%100)/5-10,4+(i*53%60)/10,-10)}
+else[[-2,6,-9],[2.4,5.2,-10],[0,7,-11]].forEach(([x,y,z])=>[-.6,0,.6].forEach((d,k)=>ball('#ffffff',k===1?.65:.45,x+d,y,z)))}}
+function build(p,names){
+if(set)scene.remove(set);set=new THREE.Group();scene.add(set);
+const night=p==='night';scene.background=new THREE.Color(night?'#111a3a':p==='room'?'#e8c9a0':'#8ecdf5');scene.fog=new THREE.Fog(scene.background,11,28);
+scenery(p,night);
+if(p==='giant')for(let r=0;r<8;r++)for(let i=0;i<8-r;i++)box(set,['#a855f7','#22d3ee','#f472b6'][(r+i)%3],.98,.98,1.5,i-(7-r)/2,.5+r,-5);
+actors=names.map((n,i)=>{const a=person(S.bible.characters.find(c=>c.name===n)||{});a.name=n;a.x=(i-(names.length-1)/2)*1.7;a.born=performance.now();a.o.position.x=a.x;set.add(a.o);return a})}
+function draw(t){
+requestAnimationFrame(draw);
+const L=S.episode.lines[cur]||{},names=preview?[preview]:[...new Set(S.episode.lines.map(l=>l.who))].filter(n=>n!=='Narrator').slice(0,3);
+const words=(L.text||'').split(' '),chunk=3*Math.min(Math.ceil(words.length/3)-1,Math.floor((performance.now()-t0)/1000));
+$('sub').textContent=preview||card||(talking?words.slice(chunk,chunk+3).join(' '):L.text||'');
+if(!ren){$('sub').textContent='3D isn’t available on this device.';return}
+const k=JSON.stringify([L.place,names,S.bible.characters]);if(k!==key){key=k;build(L.place||'street',names)}
+let fx=0;
+actors.forEach(a=>{const on=a.name===L.who&&talking,walk=Math.max(0,1-(t-a.born)/1800),step=Math.floor(t/60)*60,swing=Math.sin(step/130)*.9*(walk>0);
+if(a.name===L.who)fx=a.x;
+a.o.position.z=-walk*4;a.legs[0].rotation.x=swing;a.legs[1].rotation.x=-swing;
+a.arms[0].rotation.x=on?-.5+Math.sin(t/170)*.4:-swing;a.arms[1].rotation.x=swing;
+a.head.rotation.y=on?Math.sin(t/300)*.15:Math.max(-.6,Math.min(.6,((actors.find(b=>b.name===L.who)||a).x-a.x)*.3));
+const m=on?L.mood:'calm',tilt={angry:.35,sad:-.3,scared:-.2}[m]||0;
+a.brows[0].rotation.z=-tilt;a.brows[1].rotation.z=tilt;
+a.brows.forEach(b=>b.position.y=m==='scared'?.28:.22);a.head.rotation.x=m==='sad'?.25:0;a.eyes.forEach(e=>e.scale.y=(t+a.x*900+9000)%3200<130?.1:1);
+a.o.position.x=a.x+(m==='scared'?Math.sin(t/25)*.03:0);a.mouth.scale.x=m==='happy'?1.4:1;
+a.mouth.scale.y=on&&t%240<120?3:1;
+const md=on?L.mood:'',[l,r]=a.arms;l.rotation.z=r.rotation.z=0;let jump=0;
+if(md==='happy'){jump=Math.abs(Math.sin(t/220))*.6;l.rotation.z=-2.6;r.rotation.z=2.6;l.rotation.x=r.rotation.x=0}
+else if(md==='scared'){l.rotation.x=r.rotation.x=-2.8+Math.sin(t/60)*.2}
+else if(md==='angry'){r.rotation.x=-1.57;l.rotation.x=Math.sin(t/90)*.3}
+else if(md==='sad'){l.rotation.x=r.rotation.x=.15}
+else if(on&&cur<2){r.rotation.x=0;r.rotation.z=2.5+Math.sin(t/120)*.4}
+a.o.position.y=jump+(walk>0?Math.abs(swing)*.1:0);
+if(jump>.1){a.legs[0].rotation.x=-.5;a.legs[1].rotation.x=.5}});
+const sh=talking?L.shot:'wide',close=sh==='close',x=talking&&sh!=='wide'?fx*(close?1:.6):0,
+z=close?5:sh==='orbit'?8:9.5;
+cam.position.x+=(x+Math.sin(t/(sh==='orbit'?900:2500))*(sh==='orbit'?2.5:.3)-cam.position.x)*.04;cam.position.z+=(z-cam.position.z)*.04;cam.position.y=2.8;cam.lookAt(cam.position.x*.6,1.8,0);ren.render(scene,cam)}
+let ac,bus,card='',preview=null,t0=0;
+function whoosh(){try{const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime;o.type='triangle';o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(900,t+.25);v.gain.setValueAtTime(.08,t);v.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(v);v.connect(ac.destination);o.start(t);o.stop(t+.3)}catch(e){}}
+function music(mood){if(bus&&bus.mood===mood)return;quiet();try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();
+bus=ac.createGain();bus.mood=mood;bus.gain.value=$('vol').value/1000;bus.connect(ac.destination);
+const f={happy:[262,330,392],sad:[220,262,330],scared:[196,208,294],angry:[147,156,220],epic:[196,247,294]}[mood]||[220,277,330];
+const out=bus;let k=0;
+const note=(n,len,type,v)=>{const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.value=n;a.gain.setValueAtTime(.001,t);a.gain.linearRampToValueAtTime(v,t+.04);a.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(a);a.connect(out);o.start(t);o.stop(t+len)};
+const beat=()=>{if(k%8===0)f.forEach(n=>note(n/2,3,'sine',.6));note(f[[0,1,2,1,2,0,1,2][k%8]]*2,.5,'triangle',.5);k++};
+beat();bus.timer=setInterval(beat,{happy:260,sad:520,scared:200,angry:220,epic:240}[mood]||380)}catch(e){}}
+function quiet(){if(bus){clearInterval(bus.timer);bus.disconnect();bus=null}}
+function stop(){preview=null;card='';quiet();run++;talking=false;window.speechSynthesis&&speechSynthesis.cancel()}
+function say(i,id){
+if(id!==run)return;const L=S.episode.lines[i];if(!L){talking=false;quiet();return}
+music(L.mood);
+if(i&&S.episode.lines[i-1].place!==L.place){whoosh();$('c').animate&&$('c').animate([{opacity:0},{opacity:1}],500)}
+cur=i;talking=true;t0=performance.now();let done=false;
+const next=()=>{if(done||id!==run)return;done=true;talking=false;setTimeout(()=>say(i+1,id),350)};
+if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(L.text),vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));
+if(vs.length)u.voice=vs[Math.max(0,S.bible.characters.findIndex(c=>c.name===L.who))%vs.length];
+u.rate={happy:1.1,sad:.85,scared:1.2,angry:1.1}[L.mood]||1;u.pitch=(S.bible.characters.find(c=>c.name===L.who)||{}).pitch||1;u.onend=u.onerror=next;speechSynthesis.speak(u);setTimeout(next,L.text.length*120+3000)}
+else setTimeout(next,L.text.length*70+900)}
+$('prompts').onclick=()=>{
+const basePrompt=$('video-prompt').value.trim();
+const shots=S.episode.lines.map((l,i)=>`Shot ${i%3+1}: ${l.shot||'wide'} shot, ${l.place}. ${l.who}, ${l.mood||'calm'}, says: "${l.text}"`);
+const cast=S.bible.characters.filter(c=>S.episode.lines.some(l=>l.who===c.name)).map(c=>`${c.name}: ${c.look}, hair ${c.hair}, shirt ${c.shirt}, pants ${c.pants}`).join('; ');
+const clips=[];for(let i=0;i<shots.length;i+=3)clips.push(`CLIP ${clips.length+1}: Vertical 9:16, original blocky 3D cartoon, multi-shot, native audio with lip sync.${basePrompt?'\nStyle/Prompt: '+basePrompt:''}\nCharacters: ${cast}\n${shots.slice(i,i+3).join('\n')}`);
+$('out').value=clips.join('\n\n');
+$('out').select();try{navigator.clipboard.writeText($('out').value)}catch(e){}};
+$('csave').onclick=()=>{const name=$('cn').value.trim();if(!name){$('status').textContent='Give your character a name first.';$('cn').focus();return}
+const c={name,look:$('cl').value,hairStyle:$('chs').value,hat:$('chat').value,outfit:$('cout').value,hair:$('chair').value,shirt:$('cshirt').value,pants:$('cpants').value,skin:$('cskin').value};
+const all=S.bible.characters,i=all.findIndex(x=>x.name===name);if(i<0)all.push({pitch:1,development:'New character',...c});else all[i]={...all[i],...c,look:c.look||all[i].look};
+stop();preview=name;key='';keep();show();$('stage').scrollIntoView({behavior:'smooth'})};
+$('play').onclick=()=>{stop();card=S.episode.title;const id=run;music('calm');whoosh();setTimeout(()=>{if(id!==run)return;card='';say(0,id)},1800)};$('stop').onclick=stop;
+$('save').onclick=()=>{try{const b=JSON.parse($('bible').value);if(!Array.isArray(b.characters)||!Array.isArray(b.episodes))throw new Error('Story memory must include characters and episodes arrays.');S.bible=b;keep();$('status').textContent='Saved.'}catch(e){setErr('Not saved',e)}};
+const captionsText=()=>S.episode.lines.map((l,i)=>`${i+1}. [${l.who}] (${l.place||'street'}, ${l.mood||'calm'}) ${l.text}`).join('\n');
+$('copy-cap').onclick=async()=>{try{await navigator.clipboard.writeText(captionsText());$('status').textContent='Captions copied.'}catch(e){setErr('Copy failed',e)}};
+$('dl-txt').onclick=()=>{downloadFile('episode-captions.txt',captionsText(),'text/plain;charset=utf-8');$('status').textContent='Downloaded episode-captions.txt'};
+$('dl-json').onclick=()=>{downloadFile('episode-project.json',JSON.stringify(S,null,2),'application/json');$('status').textContent='Downloaded episode-project.json'};
+let sample=null;
+(async()=>{sample=window.claude?await claude.use('sample'):null;if(!sample){$('make').disabled=true;$('status').textContent='Episode writing isn’t available in this view (requires window.claude).'}})();
+const busy=v=>['make','trend','apply','save'].forEach(i=>$(i).disabled=v);
+$('apply').onclick=()=>{const lines=$('script').value.split('\n').filter(x=>x.trim()).map(x=>{const [who,text,place,shot,mood]=x.split('|').map(v=>v.trim());return{who,text,place:place||'street',shot:shot||'wide',mood:mood||'calm'}});
+if(!lines.length||lines.some(l=>!l.who||!l.text)){$('status').textContent='Each line needs a name and words, split by |';return}
+stop();S.episode.lines=lines;cur=0;keep();show();$('status').textContent='Edits applied.'};
+$('trend').onclick=async()=>{if(!sample)return;busy(true);$('status').textContent='Searching…';
+try{const r=await sample('Search the web for current trends in kid-friendly animated story shorts on YouTube. Reply in under 80 words, plain text: story themes, hooks and title styles. No brands or copyrighted characters.',{webSearch:true,cache:false});
+S.bible.trends=r.text;keep();show();$('status').textContent=r.sources&&r.sources.length?'Trends saved. New episodes will use them.':'Saved, but no web sources came back, so these may be out of date.'}
+catch(e){setErr('Couldn’t check trends',e)}busy(false)};
+$('make').onclick=async()=>{
+if(!sample)return;stop();busy(true);const parts=+$('len').value;let lines=[],first,lastCast=[];
+S.bible.videoPrompt=$('video-prompt').value.trim();
+try{for(let i=0;i<parts;i++){$('status').textContent=`Writing part ${i+1} of ${parts}…`;
+const raw=await sample.json(`You write original, kid-friendly video stories with blocky characters. No existing brands, songs or characters.
+Custom video prompt instructions: ${S.bible.videoPrompt||'none'}
+Story memory (use trends if present): ${JSON.stringify(S.bible)}
+Idea: ${$('idea').value||'continue the story'}
+This is part ${i+1} of ${parts} of one episode. Lines so far: ${JSON.stringify(lines.map(l=>l.who+': '+l.text))}
+Write 12 new short lines. Use the same 3 speakers at most across the whole episode, plus "Narrator", who tells most of the story in short punchy sentences. ${i===parts-1?'Resolve this episode’s problem, then end on a cliffhanger.':'Build the plot; do not end yet.'}
+Reply with only JSON: {"title":"","description":"with hashtags","lines":[{"who":"","text":"","place":"street|park|room|night|giant|town|village","shot":"wide|close|orbit","mood":"happy|sad|scared|angry|calm|epic"}],"summary":"of the whole episode so far","openThreads":[""],"characters":[every character, old and new, with name,look,shirt,pants,hair (hex colors),pitch (0.5-2),development]}`);
+const r=parseJsonSafe(raw);
+if(!Array.isArray(r.lines)||!Array.isArray(r.characters))throw new Error(`Part ${i+1} returned missing lines or characters.`);
+first=first||r;lines=lines.concat(r.lines);
+const prevCast=new Map(S.bible.characters.map(c=>[c.name,c]));
+for(const c of r.characters){if(!c||!c.name)continue;prevCast.set(c.name,{...prevCast.get(c.name),...c})}
+S.bible.characters=Array.from(prevCast.values());
+S.bible.openThreads=r.openThreads||S.bible.openThreads||[];
+lastCast=r.characters;
+if(i===parts-1)S.bible.episodes.push({title:first.title,summary:r.summary||''})}
+S.episode={title:first.title||'Untitled Episode',description:first.description||'#shorts',lines};
+if(lastCast.length)keep();
+cur=0;keep();show();$('status').textContent='Playing. If there’s no sound, tap Play with voices.';$('stage').scrollIntoView({behavior:'smooth'});$('play').onclick()}
+catch(e){setErr('Couldn’t write the episode',e)}
+busy(false)};
+show();requestAnimationFrame(draw);
+</script></body></html>
